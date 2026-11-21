@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 @pytest.fixture
 def api_client():
-    return APIClient
+    return APIClient()
 
 @pytest.fixture
 def operating_sys():
