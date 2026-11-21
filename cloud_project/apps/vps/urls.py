@@ -7,10 +7,12 @@ from apps.vps.api.views import (
     VPSListView,
     VPSDetailView,
     TerminateVPSAPIView,
+    CreateVPSPlanView,
 )
 urlpatterns = [
     path("", VPSListView.as_view(), name="vps-list"),
     path("plans/", VPSPlansView.as_view(), name="vps-plans"),
+    path("create-plan/",CreateVPSPlanView.as_view(), name = "create-plan"),
     path("plans/<uuid:plan_id>/", VPSPlanDetailView.as_view(), name="vps-plan-detail"),
     path("durations/", DurationListView.as_view(), name="vps-durations"),
     path("purchase/", PurchaseVPSView.as_view(), name="vps-purchase"),

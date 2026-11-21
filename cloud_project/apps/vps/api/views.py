@@ -1,6 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from apps.users.permissions import IsAdminUser
 from rest_framework import status
 from apps.vps.models import VPS
 from apps.vps.serializers import VPSPlanSerializer, VPSSerializer, DurationSerializer
@@ -25,6 +26,15 @@ class VPSPlansView(APIView):
         query = all_vps_plans()
         serializer = VPSPlanSerializer(query, many=True)
         return Response(serializer.data)
+
+class CreateVPSPlanView(APIView):
+    permission_classes = [IsAdminUser]
+    def post(self,request):
+        data = request.data
+        serializer = VPSPlanSerializer(data=data)
+        if serializer.is_valid():
+            serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 class VPSPlanDetailView(APIView):
     permission_classes = [IsAuthenticated]
