@@ -3,6 +3,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from apps.users.permissions import IsAdminUser
 from rest_framework import status
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from apps.vps.serializers import VPSPlanSerializer, VPSSerializer, DurationSerializer
 from apps.vps.queries import all_vps_plans, get_vps_plan_by_id, all_durations, user_vps_list, get_vps_by_id
 from apps.vps.services import request_vps_termination
@@ -21,6 +23,10 @@ def _is_admin(user):
 class VPSListView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        operation_id="vps_list",
+        responses={200: VPSSerializer(many=True)},
+    )
     def get(self, request):
         user = request.user
         vps_list = user_vps_list(user)
@@ -30,6 +36,10 @@ class VPSListView(APIView):
 
 class VPSPlansView(APIView):
     permission_classes = [IsAuthenticated]
+    @extend_schema(
+        operation_id="vps_plans_list",
+        responses={200: VPSPlanSerializer(many=True)},
+    )
     def get(self, request):
         query = all_vps_plans(active_only=not _is_admin(request.user))
         serializer = VPSPlanSerializer(query, many=True)
@@ -37,6 +47,13 @@ class VPSPlansView(APIView):
 
 class CreateVPSPlanView(APIView):
     permission_classes = [IsAdminUser]
+    @extend_schema(
+        request=VPSPlanSerializer,
+        responses={
+            201: VPSPlanSerializer,
+            400: OpenApiTypes.OBJECT,
+        },
+    )
     def post(self,request):
         data = request.data
         serializer = VPSPlanSerializer(data=data)
@@ -47,6 +64,13 @@ class CreateVPSPlanView(APIView):
 
 class VPSPlanDetailView(APIView):
     permission_classes = [IsAuthenticated]
+    @extend_schema(
+        operation_id="vps_plans_retrieve",
+        responses={
+            200: VPSPlanSerializer,
+            404: OpenApiTypes.OBJECT,
+        },
+    )
     def get(self, request, plan_id):
         query = get_vps_plan_by_id(
             plan_id,
@@ -61,9 +85,23 @@ class VPSPlanDetailView(APIView):
 class VPSPlanUpdateView(APIView):
     permission_classes = [IsAdminUser]
 
+    @extend_schema(
+        request=VPSPlanSerializer,
+        responses={
+            200: VPSPlanSerializer,
+            404: OpenApiTypes.OBJECT,
+        },
+    )
     def patch(self, request, plan_id):
         return self._update(request, plan_id, partial=True)
 
+    @extend_schema(
+        request=VPSPlanSerializer,
+        responses={
+            200: VPSPlanSerializer,
+            404: OpenApiTypes.OBJECT,
+        },
+    )
     def put(self, request, plan_id):
         return self._update(request, plan_id, partial=False)
 
@@ -89,6 +127,7 @@ class VPSPlanUpdateView(APIView):
 
 class DurationListView(APIView):
     permission_classes = [IsAuthenticated]
+    @extend_schema(responses={200: DurationSerializer(many=True)})
     def get(self, request):
         durations = all_durations()
         serializer = DurationSerializer(durations, many=True)
@@ -98,6 +137,13 @@ class DurationListView(APIView):
 class PurchaseVPSView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=VPSPlanSerializer,
+        responses={
+            201: VPSPlanSerializer,
+            400: OpenApiTypes.OBJECT,
+        },
+    )
     def post(self, request):
         # Implement the logic to handle VPS purchase here
         data = request.data
@@ -112,6 +158,13 @@ class PurchaseVPSView(APIView):
 class VPSDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        operation_id="vps_retrieve",
+        responses={
+            200: VPSSerializer,
+            404: OpenApiTypes.OBJECT,
+        },
+    )
     def get(self, request, vps_id):
         vps = get_vps_by_id(vps_id, request.user)
         if not vps:
@@ -123,6 +176,14 @@ class VPSDetailView(APIView):
 class TerminateVPSAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=None,
+        responses={
+            202: OpenApiTypes.OBJECT,
+            400: OpenApiTypes.OBJECT,
+            404: OpenApiTypes.OBJECT,
+        },
+    )
     def post(self, request, vps_id):
         vps = request_vps_termination(user=request.user, vps_uuid=vps_id)
         serializer = VPSSerializer(vps)

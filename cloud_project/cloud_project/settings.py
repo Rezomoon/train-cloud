@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     'simple_history',
     "rest_framework",
     'rest_framework_simplejwt',
+    'drf_spectacular',
     # apps :
     "apps.users",
     "apps.vps",
@@ -194,11 +195,49 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
-    ]
+    ],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Mini VPS Provisioning Platform API",
+    "DESCRIPTION": "REST API for purchasing, billing, and managing VPS instances.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "VPSStatusEnum": "apps.vps.models.StatusChoices",
+        "OrderStatusEnum": "apps.orders.models.OrderStatusChoices",
+        "PaymentStatusEnum": "apps.orders.models.PaymentStatusChoices",
+    },
 }
 
 # Maximum number of active/in-flight VPS instances allowed per user.
 MAX_ACTIVE_VPS = env.int("MAX_ACTIVE_VPS", default=3)
+
+# Infrastructure provider selection.
+INFRASTRUCTURE_PROVIDER = env(
+    "INFRASTRUCTURE_PROVIDER", default="mock"
+).strip().lower()
+MOCK_SIMULATE_FAILURE = env.bool("MOCK_SIMULATE_FAILURE", default=False)
+
+# OpenStack configuration. Safe empty defaults allow mock mode to run without
+# any OpenStack credentials.
+OPENSTACK_AUTH_URL = env("OPENSTACK_AUTH_URL", default="")
+OPENSTACK_USERNAME = env("OPENSTACK_USERNAME", default="")
+OPENSTACK_PASSWORD = env("OPENSTACK_PASSWORD", default="")
+OPENSTACK_PROJECT_NAME = env("OPENSTACK_PROJECT_NAME", default="")
+OPENSTACK_USER_DOMAIN_NAME = env(
+    "OPENSTACK_USER_DOMAIN_NAME", default="Default"
+)
+OPENSTACK_PROJECT_DOMAIN_NAME = env(
+    "OPENSTACK_PROJECT_DOMAIN_NAME", default="Default"
+)
+OPENSTACK_REGION_NAME = env("OPENSTACK_REGION_NAME", default="")
+OPENSTACK_NETWORK_ID = env("OPENSTACK_NETWORK_ID", default="")
+OPENSTACK_DEFAULT_FLAVOR_ID = env(
+    "OPENSTACK_DEFAULT_FLAVOR_ID", default=""
+)
+OPENSTACK_DEFAULT_IMAGE_ID = env("OPENSTACK_DEFAULT_IMAGE_ID", default="")
 
 
 # Celery

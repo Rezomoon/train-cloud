@@ -2,6 +2,8 @@ from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from apps.users.serializers import LoginUserSerializer, UserCreateSerializer, UserSerializer, UserProfileSerializer, RefreshTokenSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
@@ -16,6 +18,10 @@ class LoginView(APIView):
     permission_classes = [
         AllowAny,
     ]
+    @extend_schema(
+        request=LoginUserSerializer,
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def post(self, request):
         data = request.data
         serializer = LoginUserSerializer(data=data, context={"request": request})
@@ -42,6 +48,10 @@ class RefreshTokenView(APIView):
         AllowAny,
     ]
 
+    @extend_schema(
+        request=RefreshTokenSerializer,
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def post(self, request):
         serializer = RefreshTokenSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -64,6 +74,10 @@ class RegisterUserView(APIView):
     permission_classes = [
         AllowAny,
     ]
+    @extend_schema(
+        request=UserCreateSerializer,
+        responses={201: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT},
+    )
     def post(self, request):
         data = request.data
         serializer = UserCreateSerializer(data=data)
@@ -74,6 +88,7 @@ class RegisterUserView(APIView):
 
 class UserListView(APIView):
     permission_classes = [IsAdminUser]
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         query = all_users()
         serializer = UserSerializer(query, many=True)
@@ -85,12 +100,17 @@ class UserListView(APIView):
 class UserProfileView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses={200: UserProfileSerializer})
     def get(self, request):
         serializer = UserProfileSerializer(request.user)
         return Response({
                         "data": serializer.data
                     }, status=status.HTTP_200_OK)
 
+    @extend_schema(
+        request=UserProfileSerializer,
+        responses={200: UserProfileSerializer},
+    )
     def patch(self, request):
         serializer = UserProfileSerializer(
             request.user, data=request.data, partial=True
@@ -101,6 +121,10 @@ class UserProfileView(APIView):
                         "data": serializer.data
                     }, status=status.HTTP_200_OK)
 
+    @extend_schema(
+        request=UserProfileSerializer,
+        responses={200: UserProfileSerializer},
+    )
     def put(self, request):
         serializer = UserProfileSerializer(request.user, data=request.data)
         serializer.is_valid(raise_exception=True)

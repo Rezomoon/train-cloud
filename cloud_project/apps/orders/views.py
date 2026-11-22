@@ -3,6 +3,8 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 
 from apps.orders.models import Order
 from apps.orders.serializers import (
@@ -18,6 +20,13 @@ from apps.orders.queries import get_user_orders
 class PurchaseVPSAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=PurchaseVPSInputSerializer,
+        responses={
+            201: OrderDetailSerializer,
+            400: OpenApiTypes.OBJECT,
+        },
+    )
     def post(self, request):
         serializer = PurchaseVPSInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -41,6 +50,13 @@ class PurchaseVPSAPIView(APIView):
 class OrderDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        operation_id="orders_retrieve",
+        responses={
+            200: OrderDetailSerializer,
+            404: OpenApiTypes.OBJECT,
+        },
+    )
     def get(self, request, uuid):
         order = get_object_or_404(Order, uuid=uuid, user=request.user)
         return Response(
@@ -52,6 +68,14 @@ class OrderDetailAPIView(APIView):
 class PayOrderAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=PayOrderInputSerializer,
+        responses={
+            200: OpenApiTypes.OBJECT,
+            400: OpenApiTypes.OBJECT,
+            404: OpenApiTypes.OBJECT,
+        },
+    )
     def post(self, request, uuid):
         input_serializer = PayOrderInputSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
@@ -89,6 +113,10 @@ class PayOrderAPIView(APIView):
 class OrdersListAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        operation_id="orders_list",
+        responses={200: OrderDetailSerializer(many=True)},
+    )
     def get(self, request):
         queryset = get_user_orders(request.user)
         serializer = OrderDetailSerializer(queryset, many=True)
