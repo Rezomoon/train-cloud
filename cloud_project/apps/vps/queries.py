@@ -19,5 +19,5 @@ def get_duration_by_id(duration_id):
 def user_vps_list(user):
     return VPS.objects.filter(user=user)
 
-def get_vps_by_id(vps_id):
-    return VPS.objects.filter(uuid=vps_id).first()
+def get_vps_by_id(vps_id, user):
+    return VPS.objects.filter(uuid=vps_id, user=user).first()

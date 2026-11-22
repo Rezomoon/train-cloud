@@ -13,7 +13,17 @@ user = get_user_model()
 class UserSerializer(ModelSerializer):
     class Meta:
         model = user
-        fields = "__all__"
+        fields = [
+            "uuid",
+            "mobile",
+            "first_name",
+            "last_name",
+            "email",
+            "role",
+            "national_id",
+            "is_active",
+            "date_joined",
+        ]
 
 
 class UserProfileSerializer(ModelSerializer):

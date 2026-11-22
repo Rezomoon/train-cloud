@@ -34,7 +34,8 @@ class CreateVPSPlanView(APIView):
         serializer = VPSPlanSerializer(data=data)
         if serializer.is_valid():
             serializer.save()
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class VPSPlanDetailView(APIView):
     permission_classes = [IsAuthenticated]
@@ -74,7 +75,7 @@ class VPSDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, vps_id):
-        vps = get_vps_by_id(vps_id)
+        vps = get_vps_by_id(vps_id, request.user)
         if not vps:
             return Response({"detail": "VPS not found."}, status=status.HTTP_404_NOT_FOUND)
         serializer = VPSSerializer(vps)

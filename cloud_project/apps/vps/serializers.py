@@ -18,7 +18,6 @@ class VPSSerializer(ModelSerializer):
             "plan",
             "duration",
             "operating_system",
-            "provider_instance_id",
             "ip_address",
             "status",
             "cpu",
