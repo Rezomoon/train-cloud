@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
@@ -11,17 +12,24 @@ from apps.orders.models import (
     PaymentMethodChoices,
     PaymentStatusChoices,
 )
-from apps.vps.models import Duration, Plan, VPS
+from apps.vps.models import Duration, Plan, StatusChoices, VPS
 from apps.vps.services import create_provisioning_vps_from_order
 
 User = get_user_model()
 
 # Order statuses that still reserve the requested VPS name.
 ACTIVE_ORDER_STATUSES = [
-    OrderStatusChoices.PENDING_PAYMENT,
-    OrderStatusChoices.PAID,
+    OrderStatusChoices.AWAITING_PAYMENT,
+    OrderStatusChoices.APPROVED,
     OrderStatusChoices.PROVISIONING,
     OrderStatusChoices.ACTIVE,
+]
+
+# Orders that reserve quota but do not have a VPS record yet.
+IN_FLIGHT_ORDER_STATUSES = [
+    OrderStatusChoices.AWAITING_PAYMENT,
+    OrderStatusChoices.APPROVED,
+    OrderStatusChoices.PROVISIONING,
 ]
 
 
@@ -74,6 +82,27 @@ def create_purchase_order(
         # identical names cannot both pass the uniqueness checks below.
         User.objects.select_for_update().get(pk=user.pk)
 
+        active_vps_count = (
+            VPS.objects.filter(user=user)
+            .exclude(status__in=[StatusChoices.TERMINATED, StatusChoices.ERROR])
+            .count()
+        )
+        in_flight_orders_count = Order.objects.filter(
+            user=user,
+            status__in=IN_FLIGHT_ORDER_STATUSES,
+            vps__isnull=True,
+        ).count()
+
+        if active_vps_count + in_flight_orders_count >= settings.MAX_ACTIVE_VPS:
+            raise ValidationError(
+                {
+                    "detail": (
+                        f"Maximum limit of {settings.MAX_ACTIVE_VPS} "
+                        "active VPS instances reached."
+                    )
+                }
+            )
+
         name_taken = (
             VPS.objects.filter(
                 user=user,
@@ -107,7 +136,7 @@ def create_purchase_order(
             total_amount=total_amount,
             payment_method=payment_method,
             payment_status=PaymentStatusChoices.PENDING,
-            status=OrderStatusChoices.PENDING_PAYMENT,
+            status=OrderStatusChoices.AWAITING_PAYMENT,
         )
 
     return order
@@ -130,9 +159,10 @@ def process_order_payment(user, order_uuid, simulate_failure=False):
 
         # Idempotency guard: paying twice is an explicit API error.
         if (
-            order.payment_status == PaymentStatusChoices.COMPLETED
+            order.payment_status == PaymentStatusChoices.SUCCESS
             or order.status in (
-                OrderStatusChoices.PAID,
+                OrderStatusChoices.APPROVED,
+                OrderStatusChoices.PROVISIONING,
                 OrderStatusChoices.ACTIVE,
             )
         ):
@@ -140,7 +170,7 @@ def process_order_payment(user, order_uuid, simulate_failure=False):
                 {"detail": "This order has already been paid."}
             )
 
-        if order.status != OrderStatusChoices.PENDING_PAYMENT:
+        if order.status != OrderStatusChoices.AWAITING_PAYMENT:
             raise ValidationError(
                 {
                     "detail": (
@@ -157,8 +187,8 @@ def process_order_payment(user, order_uuid, simulate_failure=False):
         )
 
         if gateway_response["success"]:
-            order.payment_status = PaymentStatusChoices.COMPLETED
-            order.status = OrderStatusChoices.PROVISIONING
+            order.payment_status = PaymentStatusChoices.SUCCESS
+            order.status = OrderStatusChoices.APPROVED
             order.paid_at = timezone.now()
             order.payment_reference = gateway_response["reference_id"]
             order.save(
@@ -171,10 +201,15 @@ def process_order_payment(user, order_uuid, simulate_failure=False):
                 ]
             )
 
+            # Payment approval authorizes provisioning; move the order into
+            # the provisioning state before creating the VPS record.
+            order.status = OrderStatusChoices.PROVISIONING
+            order.save(update_fields=["status", "updated_at"])
+
             # Create the initial VPS row in "provisioning" state. Hardware is
             # taken from the order snapshot, not from the mutable plan.
             vps = create_provisioning_vps_from_order(order)
-            order.refresh_from_db() # TODO 
+            order.refresh_from_db()
 
             # Enqueue asynchronous provisioning only once the payment
             # transaction has actually committed.
@@ -186,7 +221,7 @@ def process_order_payment(user, order_uuid, simulate_failure=False):
                 )
         else:
             order.payment_status = PaymentStatusChoices.FAILED
-            order.status = OrderStatusChoices.FAILED
+            order.status = OrderStatusChoices.PAYMENT_FAILED
             order.payment_reference = gateway_response["reference_id"]
             order.save(
                 update_fields=[

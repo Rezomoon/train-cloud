@@ -9,18 +9,28 @@ class PaymentMethodChoices(models.TextChoices):
 
 
 class PaymentStatusChoices(models.TextChoices):
-    PENDING = "pending", "Pending"
-    COMPLETED = "completed", "Completed"
-    FAILED = "failed", "Failed"
+    PENDING = "PENDING", "Pending"
+    SUCCESS = "SUCCESS", "Success"
+    FAILED = "FAILED", "Failed"
 
 
 class OrderStatusChoices(models.TextChoices):
-    PENDING_PAYMENT = "pending_payment", "Pending Payment"
-    PAID = "paid", "Paid"
-    PROVISIONING = "provisioning", "Provisioning"
-    ACTIVE = "active", "Active"
-    CANCELLED = "cancelled", "Cancelled"
-    FAILED = "failed", "Failed"
+    PENDING = "PENDING", "Pending"
+    REJECTED = "REJECTED", "Rejected"
+    AWAITING_PAYMENT = "AWAITING_PAYMENT", "Awaiting Payment"
+    PAYMENT_FAILED = "PAYMENT_FAILED", "Payment Failed"
+    APPROVED = "APPROVED", "Approved"
+    PROVISIONING = "PROVISIONING", "Provisioning"
+    ACTIVE = "ACTIVE", "Active"
+    FAILED = "FAILED", "Failed"
+    CANCELLED = "CANCELLED", "Cancelled"
+
+
+# Backwards-compatible aliases for code paths that still use the old names.
+# These are intentionally not part of the model choices.
+OrderStatusChoices.PENDING_PAYMENT = OrderStatusChoices.AWAITING_PAYMENT
+OrderStatusChoices.PAID = OrderStatusChoices.APPROVED
+PaymentStatusChoices.COMPLETED = PaymentStatusChoices.SUCCESS
 
 
 class Order(AuditModel):
@@ -69,7 +79,7 @@ class Order(AuditModel):
     status = models.CharField(
         max_length=50,
         choices=OrderStatusChoices.choices,
-        default=OrderStatusChoices.PENDING_PAYMENT,
+        default=OrderStatusChoices.AWAITING_PAYMENT,
     )
 
     def __str__(self):

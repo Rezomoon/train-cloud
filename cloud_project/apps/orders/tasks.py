@@ -22,13 +22,13 @@ def process_mock_payment_task(order_uuid: str):
 
         # Idempotency guard: already processed or no longer awaiting payment.
         if (
-            order.payment_status == PaymentStatusChoices.COMPLETED
-            or order.status != OrderStatusChoices.PENDING_PAYMENT
+            order.payment_status == PaymentStatusChoices.SUCCESS
+            or order.status != OrderStatusChoices.AWAITING_PAYMENT
         ):
             return
 
-        order.payment_status = PaymentStatusChoices.COMPLETED
-        order.status = OrderStatusChoices.PROVISIONING
+        order.payment_status = PaymentStatusChoices.SUCCESS
+        order.status = OrderStatusChoices.APPROVED
         order.paid_at = timezone.now()
         order.save(
             update_fields=[
@@ -38,6 +38,9 @@ def process_mock_payment_task(order_uuid: str):
                 "updated_at",
             ]
         )
+
+        order.status = OrderStatusChoices.PROVISIONING
+        order.save(update_fields=["status", "updated_at"])
 
         # Provisioning is decoupled from payment and only enqueued after the
         # payment transaction commits.

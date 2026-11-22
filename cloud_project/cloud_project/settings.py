@@ -197,6 +197,9 @@ REST_FRAMEWORK = {
     ]
 }
 
+# Maximum number of active/in-flight VPS instances allowed per user.
+MAX_ACTIVE_VPS = env.int("MAX_ACTIVE_VPS", default=3)
+
 
 # Celery
 CELERY_BROKER_URL = env('CELERY_BROKER_URL', default='redis://localhost:6379/0')

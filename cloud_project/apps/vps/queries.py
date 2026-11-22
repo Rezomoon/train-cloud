@@ -1,11 +1,17 @@
 from apps.vps.models import Plan, Duration, VPS
 #
 
-def all_vps_plans():
-    return Plan.objects.all()
+def all_vps_plans(active_only=False):
+    plans = Plan.objects.all()
+    if active_only:
+        plans = plans.filter(is_active=True)
+    return plans
 
-def get_vps_plan_by_id(plan_id):
-    return Plan.objects.filter(uuid=plan_id).first()
+def get_vps_plan_by_id(plan_id, active_only=False):
+    plans = Plan.objects.filter(uuid=plan_id)
+    if active_only:
+        plans = plans.filter(is_active=True)
+    return plans.first()
 
 
 def all_durations():

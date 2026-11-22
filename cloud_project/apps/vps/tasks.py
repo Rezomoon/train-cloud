@@ -172,4 +172,9 @@ def terminate_vps_task(vps_uuid: str):
         vps.ip_address = None
         vps.save(update_fields=["status", "ip_address", "updated_at"])
 
+        order = getattr(vps, "order", None)
+        if order is not None:
+            order.status = OrderStatusChoices.CANCELLED
+            order.save(update_fields=["status", "updated_at"])
+
     return {"status": "terminated"}

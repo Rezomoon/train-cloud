@@ -1,13 +1,21 @@
 from rest_framework.views import APIView
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from apps.users.permissions import IsAdminUser
 from rest_framework import status
-from apps.vps.models import VPS
 from apps.vps.serializers import VPSPlanSerializer, VPSSerializer, DurationSerializer
-from apps.vps.queries import all_vps_plans, get_vps_plan_by_id, all_durations, get_duration_by_id, user_vps_list, get_vps_by_id
+from apps.vps.queries import all_vps_plans, get_vps_plan_by_id, all_durations, user_vps_list, get_vps_by_id
 from apps.vps.services import request_vps_termination
 # Create your views here.
+
+
+def _is_admin(user):
+    return bool(
+        user
+        and user.is_authenticated
+        and user.role == "admin"
+        and user.is_superuser
+    )
 
 
 class VPSListView(APIView):
@@ -23,7 +31,7 @@ class VPSListView(APIView):
 class VPSPlansView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
-        query = all_vps_plans()
+        query = all_vps_plans(active_only=not _is_admin(request.user))
         serializer = VPSPlanSerializer(query, many=True)
         return Response(serializer.data)
 
@@ -40,11 +48,41 @@ class CreateVPSPlanView(APIView):
 class VPSPlanDetailView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request, plan_id):
-        query = get_vps_plan_by_id(plan_id)
+        query = get_vps_plan_by_id(
+            plan_id,
+            active_only=not _is_admin(request.user),
+        )
         if not query:
             return Response({"detail": "VPS Plan not found."}, status=status.HTTP_404_NOT_FOUND)
         serializer = VPSPlanSerializer(query)
         return Response(serializer.data)
+
+
+class VPSPlanUpdateView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, plan_id):
+        return self._update(request, plan_id, partial=True)
+
+    def put(self, request, plan_id):
+        return self._update(request, plan_id, partial=False)
+
+    def _update(self, request, plan_id, partial):
+        plan = get_vps_plan_by_id(plan_id)
+        if not plan:
+            return Response(
+                {"detail": "VPS Plan not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = VPSPlanSerializer(
+            plan,
+            data=request.data,
+            partial=partial,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 
