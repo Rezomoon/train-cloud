@@ -1,31 +1,27 @@
-import random
-import uuid
+from django.conf import settings
+
+from apps.infrastructure.providers import mock
 
 
-def create_mock_instance(
-    name: str,
-    cpu: int,
-    ram: int,
-    storage: int,
-    os_name: str = "",
-    region: str = "",
-) -> dict:
-    """Simulate creating a VPS instance and return mock ID, IP, and status."""
-    return {
-        "instance_id": f"mock-inst-{uuid.uuid4().hex[:12]}",
-        "ip_address": f"10.20.{random.randint(1, 254)}.{random.randint(2, 254)}",
-        "status": "ACTIVE",
-    }
+def get_provider():
+    provider_name = getattr(
+        settings, "INFRASTRUCTURE_PROVIDER", "mock"
+    ).strip().lower()
+
+    if provider_name == "mock":
+        return mock
+
+    if provider_name == "openstack":
+        from apps.infrastructure.providers import openstack
+
+        return openstack
+
+    raise ValueError(
+        f"Unsupported INFRASTRUCTURE_PROVIDER: {provider_name}"
+    )
 
 
-def delete_mock_instance(instance_id: str) -> bool:
-    """Simulate deleting a VPS instance."""
-    return True
-
-
-def get_mock_instance_status(instance_id: str) -> dict:
-    """Simulate checking a VPS instance status."""
-    return {
-        "instance_id": instance_id,
-        "status": "ACTIVE",
-    }
+# Backwards-compatible aliases for callers that still use the old names.
+create_mock_instance = mock.create_instance
+delete_mock_instance = mock.delete_instance
+get_mock_instance_status = mock.get_instance_status

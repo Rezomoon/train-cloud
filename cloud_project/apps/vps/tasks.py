@@ -3,6 +3,7 @@ import logging
 from celery import shared_task
 from django.db import transaction
 
+from apps.infrastructure.providers import get_provider
 from apps.orders.models import (
     Order,
     OrderStatusChoices,
@@ -13,18 +14,19 @@ from apps.vps.services import create_provisioning_vps_from_order
 logger = logging.getLogger(__name__)
 
 
-@shared_task
-def provision_vps_task(order_uuid: str):
-    """Provision the VPS for a paid order using the mock infrastructure provider.
+@shared_task(bind=True, max_retries=3)
+def provision_vps_task(self, order_uuid: str):
+    """Provision the VPS for a paid order using the configured provider.
 
     The task is idempotent and safe to retry:
 
     * the order row is locked while reading/updating lifecycle state;
     * if the order is already active, or the VPS already has a provider
       instance id, the task exits without creating another instance;
-    * the mock provider call happens *outside* the database lock so it never
+    * the provider call happens *outside* the database lock so it never
       holds a row lock;
-    * failures mark both the VPS and the order accordingly.
+    * transient provider failures are retried with exponential backoff;
+    * only after retries are exhausted are the VPS and order marked failed.
     """
     # ------------------------------------------------------------------
     # Phase 1: lock the order, guard against duplicate work, gather input.
@@ -55,6 +57,15 @@ def provision_vps_task(order_uuid: str):
                 return {"status": "failed", "reason": "vps_creation_failed"}
 
         vps_id = vps.pk
+
+        flavor_id = ""
+        if vps.plan_id:
+            flavor_id = vps.plan.provider_flavor_id or ""
+
+        image_id = ""
+        if vps.operating_system_id:
+            image_id = vps.operating_system.provider_image_id or ""
+
         payload = {
             "name": order.vps_name,
             "cpu": order.cpu_snapshot,
@@ -67,17 +78,29 @@ def provision_vps_task(order_uuid: str):
                 else "ubuntu"
             ),
             "region": order.plan.data_center.region.name,
+            "flavor_id": flavor_id,
+            "image_id": image_id,
         }
 
     # ------------------------------------------------------------------
-    # Phase 2: call the mock provider without holding any database lock.
+    # Phase 2: call the configured provider without holding a DB lock.
     # ------------------------------------------------------------------
     try:
-        # Imported lazily so the Celery module can load before Django apps.
-        from apps.infrastructure.providers import create_mock_instance
-
-        result = create_mock_instance(**payload)
+        provider = get_provider()
+        result = provider.create_instance(**payload)
     except Exception as exc:  # noqa: BLE001 - provider errors are recorded
+        if self.request.retries < self.max_retries:
+            raise self.retry(
+                exc=exc,
+                countdown=2 ** self.request.retries,
+            )
+
+        logger.exception(
+            "Provisioning failed for order %s after %s retries",
+            order_uuid,
+            self.max_retries,
+        )
+
         with transaction.atomic():
             vps = VPS.objects.select_for_update().get(pk=vps_id)
             vps.status = StatusChoices.ERROR
@@ -122,13 +145,14 @@ def provision_vps_task(order_uuid: str):
     }
 
 
-@shared_task
-def terminate_vps_task(vps_uuid: str):
-    """Terminate a VPS asynchronously using the mock infrastructure provider.
+@shared_task(bind=True, max_retries=3)
+def terminate_vps_task(self, vps_uuid: str):
+    """Terminate a VPS asynchronously using the configured provider.
 
     The task is idempotent: if the VPS is already terminated it exits without
     doing any work. The provider call happens outside the database lock so the
-    row is not held during the network request.
+    row is not held during the network request. Transient failures are retried
+    with exponential backoff before the VPS is marked as errored.
     """
     # ------------------------------------------------------------------
     # Phase 1: lock the row, guard against duplicate work, gather input.
@@ -145,16 +169,24 @@ def terminate_vps_task(vps_uuid: str):
         provider_id = vps.provider_instance_id
 
     # ------------------------------------------------------------------
-    # Phase 2: call the mock provider without holding any database lock.
+    # Phase 2: call the configured provider without holding a DB lock.
     # ------------------------------------------------------------------
     try:
         if provider_id:
-            # Imported lazily so the Celery module can load before Django apps.
-            from apps.infrastructure.providers import delete_mock_instance
-
-            delete_mock_instance(provider_id)
+            provider = get_provider()
+            provider.delete_instance(provider_id)
     except Exception as exc:  # noqa: BLE001 - provider errors are recorded
-        logger.exception("Failed to delete VPS instance %s", provider_id)
+        if self.request.retries < self.max_retries:
+            raise self.retry(
+                exc=exc,
+                countdown=2 ** self.request.retries,
+            )
+
+        logger.exception(
+            "Termination failed for VPS %s after %s retries",
+            vps_uuid,
+            self.max_retries,
+        )
 
         with transaction.atomic():
             vps = VPS.objects.select_for_update().get(uuid=vps_uuid)
