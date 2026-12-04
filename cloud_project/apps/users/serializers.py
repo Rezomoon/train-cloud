@@ -3,6 +3,8 @@ from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
 
 #
 user = get_user_model()
@@ -11,7 +13,17 @@ user = get_user_model()
 class UserSerializer(ModelSerializer):
     class Meta:
         model = user
-        fields = "__all__"
+        fields = [
+            "uuid",
+            "mobile",
+            "first_name",
+            "last_name",
+            "email",
+            "role",
+            "national_id",
+            "is_active",
+            "date_joined",
+        ]
 
 
 class UserProfileSerializer(ModelSerializer):
@@ -21,8 +33,8 @@ class UserProfileSerializer(ModelSerializer):
 
     class Meta:
         model = user
-        fields = ['id', 'email', 'mobile', 'national_id', 'role', 'password']
-        read_only_fields = ['id', 'role']
+        fields = ['uuid', 'email', 'mobile', 'national_id', 'role', 'password']
+        read_only_fields = ['uuid', 'role']
 
     def update(self, instance, validated_data):
         password = validated_data.pop('password', None)
@@ -52,6 +64,17 @@ class LoginUserSerializer(serializers.Serializer):
 
         attrs['user'] = user_instance
         return attrs
+
+
+class RefreshTokenSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
+
+    def validate_refresh(self, value):
+        try:
+            RefreshToken(value)
+        except TokenError:
+            raise serializers.ValidationError("Invalid or expired refresh token.")
+        return value
 
 
 class UserCreateSerializer(ModelSerializer):
